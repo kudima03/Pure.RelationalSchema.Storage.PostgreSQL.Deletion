@@ -9,7 +9,9 @@ PostgreSQL row deletion for the **Pure** relational schema ecosystem — `DELETE
 
 ## Overview
 
-`Pure.RelationalSchema.Storage.PostgreSQL.Deletion` deletes rows from a live PostgreSQL database through the storage abstractions defined in `Pure.RelationalSchema.Storage`. `PostgreSqlStoredSchemaDataSetWithDeletedRows` wraps any `IPostgreSqlStoredSchemaDataSet` (the usual implementation is `PostgreSqlStoredSchemaDataSet` from `Pure.RelationalSchema.Storage.PostgreSQL.Querying`) and, grouped by table, the cells that identify the rows to delete. One `DELETE` statement per table is executed lazily, the first time a table dataset of the result is accessed. After that, the result exposes the wrapped dataset, so the remaining rows can be read back through the same `IStoredTableDataSet`.
+`Pure.RelationalSchema.Storage.PostgreSQL.Deletion` deletes rows from a live PostgreSQL database through the storage abstractions defined in `Pure.RelationalSchema.Storage`. `PostgreSqlStoredSchemaDataSetWithDeletedRows` wraps any `IPostgreSqlStoredSchemaDataSet` (the usual implementation is `PostgreSqlStoredSchemaDataSet` from `Pure.RelationalSchema.Storage.PostgreSQL.Querying`) and, grouped by table, the cells that identify the rows to delete. One `DELETE` statement per table is executed lazily, the first time a table dataset of the result is accessed, and at most once. After that, the result exposes the wrapped dataset, so the remaining rows can be read back through the same `IStoredTableDataSet`.
+
+The synchronous members (`TableSchema`, `ElementType`, `Expression`, `Provider`, `GetEnumerator`) run the statement synchronously. Enumerating a table dataset asynchronously (`await foreach`) runs it with `ExecuteNonQueryAsync` and the enumeration's `CancellationToken` when the connection is a `DbConnection` (synchronously otherwise), on the first `MoveNextAsync`, and then enumerates the wrapped dataset asynchronously. Whichever member runs the statement first, the others do not run it again. A statement that fails or is cancelled does not count as run: the next access runs it again.
 
 Rows have no primary key, so a row to delete is described by **some of its cells**: each entry of a grouping is an `IEnumerable<KeyValuePair<IColumn, ICell>>`. A whole row can be passed as `row.Cells`, but an entry may hold only the cells the caller knows, for example the key columns. Every entry becomes one group of equalities joined by `AND`, and the groups are joined by `OR`:
 
@@ -27,7 +29,7 @@ Matching works as follows:
 - Nothing is executed when a table's grouping has no entries.
 - Duplicate entries are not removed; they repeat a condition in the `WHERE` clause and do not change the result. Wrapping the result again with the same entries deletes nothing more.
 - Cells are rendered in the order they are supplied, entries in the order of the grouping.
-- A cell whose column does not belong to the table is not checked by the package: it names a column the table does not have, so PostgreSQL rejects the statement (`42703 undefined_column`), nothing is deleted from that table, and the `PostgresException` is thrown again on every later access to that table dataset.
+- A cell whose column does not belong to the table is not checked by the package: it names a column the table does not have, so PostgreSQL rejects the statement (`42703 undefined_column`), nothing is deleted from that table, and every later access to that table dataset runs the statement again and throws the `PostgresException` again.
 - Foreign keys are not handled by the package. Whatever the constraints created by `Pure.RelationalSchema.Storage.PostgreSQL.Creation` do with the `DELETE` (reject it or cascade) is the outcome.
 
 The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows` from the Insertion package.
