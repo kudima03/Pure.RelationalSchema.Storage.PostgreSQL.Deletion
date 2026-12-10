@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-preview.1.1.1] - 2026-12-10
+
+### Changed
+
+- Enumerating a table dataset asynchronously (`await foreach`) now runs the `DELETE` with `ExecuteNonQueryAsync` and the enumeration's `CancellationToken` when the connection is a `DbConnection`, instead of blocking on a synchronous call. Other connections still run it synchronously.
+
+### Fixed
+
+- A `DELETE` that failed or was cancelled no longer counts as run: the next access to the table dataset runs it again. The statement still runs at most once per dataset, whichever member reads it first.
+
 ## [0.1.0-preview.1.1.0] - 2026-11-11
 
 ### Added
