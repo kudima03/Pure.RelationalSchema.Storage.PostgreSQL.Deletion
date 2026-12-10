@@ -105,6 +105,24 @@ public sealed record DatabaseFixture : IDisposable
         }
     }
 
+    public IDisposable LockedTable(ITable table)
+    {
+        NpgsqlConnection connection = new NpgsqlConnection(
+            _postgres.GetConnectionString()
+        );
+        connection.Open();
+        using IDbCommand command = connection.CreateCommand();
+        command.CommandText =
+            $"BEGIN; LOCK TABLE {QualifiedName(table)} IN ACCESS EXCLUSIVE MODE;";
+        _ = command.ExecuteNonQuery();
+        return connection;
+    }
+
+    public void SetLockTimeout(int milliseconds)
+    {
+        Execute($"SET lock_timeout = {milliseconds};");
+    }
+
     public long RowCount(ITable table)
     {
         using IDbCommand command = Connection.CreateCommand();
