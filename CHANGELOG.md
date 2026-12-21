@@ -11,10 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** updated `Pure.RelationalSchema.HashCodes` to 4.0.0, whose hash values differ. Schema, table and column names are derived from these hashes, so this version looks for different PostgreSQL schema, table and column names than earlier versions: tables created with the old names are not found. Persisted hashes must be recomputed and existing objects renamed (see `Pure.RelationalSchema.Storage.PostgreSQL.Migration`).
 - **Breaking:** updated `Pure.Collections.Generic` to 0.1.0-preview.4.0.0. Reading a table that was not supplied with the indexer of `PostgreSqlStoredSchemaDataSetWithDeletedRows` now throws `KeyNotFoundException` instead of `NotSupportedException`.
+- **Breaking:** `PostgreSqlStoredSchemaDataSetWithDeletedRows` and the table datasets returned by its indexer now throw `NotSupportedException` from `Equals`, `GetHashCode` and `ToString`, as in Pure.Primitives. Before, `ToString` of a table dataset ran the `DELETE`, `Equals` returned `true` for the same instance and `false` for `null` or another type, and the other calls threw only incidentally, through a member. This also affects `==` and `!=` between two different instances and APIs that call `Equals` internally, such as `List<T>.Contains`.
 - Updated `Pure.Primitives` to 4.1.0, `Pure.Primitives.String.Operations` to 2.0.0, `Pure.RelationalSchema.Storage` to 0.1.0-preview.9.0.0 and `Pure.RelationalSchema.Storage.PostgreSQL.Abstractions` to 0.1.0-preview.0.2.1.
 
 ### Fixed
 
+- Calling `ToString` on a table dataset (`dataSet[table].ToString()`, also through string interpolation or logging), or inspecting one in the debugger, no longer runs the `DELETE`. The debugger no longer shows `TableSchema`, `ElementType`, `Expression` and `Provider`, which run it.
 - Several groupings for the same table are now merged. The table appears once, at the position of its first grouping, and one `DELETE` removes the rows matching the entries of all its groupings, in the order given. Previously the table appeared once per grouping, each grouping ran its own `DELETE`, and `Count`, `ContainsKey`, `TryGetValue` and the indexer threw `NotSupportedException`; with `Pure.Collections.Generic` 0.1.0-preview.4.0.0 every member would have thrown `ArgumentException` and nothing would have been deleted.
 
 ## [0.1.0-preview.1.1.1] - 2026-12-10
