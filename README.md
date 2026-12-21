@@ -9,7 +9,7 @@ PostgreSQL row deletion for the **Pure** relational schema ecosystem — `DELETE
 
 ## Overview
 
-`Pure.RelationalSchema.Storage.PostgreSQL.Deletion` deletes rows from a live PostgreSQL database through the storage abstractions defined in `Pure.RelationalSchema.Storage`. `PostgreSqlStoredSchemaDataSetWithDeletedRows` wraps any `IPostgreSqlStoredSchemaDataSet` (the usual implementation is `PostgreSqlStoredSchemaDataSet` from `Pure.RelationalSchema.Storage.PostgreSQL.Querying`) and, grouped by table, the cells that identify the rows to delete. One `DELETE` statement per table is executed lazily, the first time a table dataset of the result is accessed, and at most once. After that, the result exposes the wrapped dataset, so the remaining rows can be read back through the same `IStoredTableDataSet`.
+`Pure.RelationalSchema.Storage.PostgreSQL.Deletion` deletes rows from a live PostgreSQL database through the storage abstractions defined in `Pure.RelationalSchema.Storage`. `PostgreSqlStoredSchemaDataSetWithDeletedRows` wraps any `IPostgreSqlStoredSchemaDataSet` (the usual implementation is `PostgreSqlStoredSchemaDataSet` from `Pure.RelationalSchema.Storage.PostgreSQL.Querying`) and, grouped by table, the cells that identify the rows to delete. One `DELETE` statement per table (per run of adjacent groupings of that table, see below) is executed lazily, the first time a table dataset of the result is accessed, and at most once. After that, the result exposes the wrapped dataset, so the remaining rows can be read back through the same `IStoredTableDataSet`.
 
 The synchronous members (`TableSchema`, `ElementType`, `Expression`, `Provider`, `GetEnumerator`) run the statement synchronously. Enumerating a table dataset asynchronously (`await foreach`) runs it with `ExecuteNonQueryAsync` and the enumeration's `CancellationToken` when the connection is a `DbConnection` (synchronously otherwise), on the first `MoveNextAsync`, and then enumerates the wrapped dataset asynchronously. Whichever member runs the statement first, the others do not run it again. A statement that fails or is cancelled does not count as run: the next access runs it again.
 
@@ -36,7 +36,11 @@ Matching works as follows:
 
 The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows` from the Insertion package.
 
-Several groupings may name the same table (tables are compared by `TableHash`). They are merged: the table appears once in the result, at the position of its first grouping, and its entries are those of all its groupings, in the order given. One `DELETE` then removes every row that matches an entry of any of them, so the outcome is the same as deleting each grouping separately.
+A table may be supplied in more than one grouping (tables are compared by `TableHash`), and the groupings run in the order given:
+
+- **Adjacent groupings of one table are merged.** They become one entry of the result with one `DELETE`, which removes every row that matches an entry of any of them, so a failure rolls back all of them.
+- **Groupings separated by another table stay separate.** `[Parent 2, Child, Parent 1]` gives three entries with three statements, so the result can list a table more than once: `Keys`, `Values`, `Count` and enumeration have one entry per run of adjacent groupings, in the order given. Each entry runs only its own statement. Touching the entries in that order, for example with `foreach` over `Values`, runs the deletes in the order given: parent 2, then the child, then parent 1, which the child referenced, so the foreign key is never violated. A failure in a later statement does not undo the earlier ones.
+- **The indexer knows each table once.** `this[table]`, `TryGetValue` and `ContainsKey` look a table up by `TableHash`. The table dataset they return runs every statement of that table in the order given, but not the statements of other tables in between: in the example, `dataSet[Parent]` touched before `dataSet[Child]` fails with the foreign key violation. A statement runs at most once, whether it is reached through its entry or through the indexer.
 
 This package covers deletes only. Creating the tables, reading rows and inserting rows are handled by the related packages listed below. The tables must already exist with the hash-based names produced by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`. Schema, table and column identifiers are the first 63 hexadecimal characters of the hashes from `Pure.RelationalSchema.HashCodes`, not the model names. The caller owns the `IDbConnection`: it must be opened before use, and this package never disposes it.
 
@@ -209,7 +213,7 @@ internal sealed class TableRows<T> : IGrouping<ITable, T>
 - **Rows are matched by value.** There is no way to delete only one of several stored rows that match the same entry.
 - **An empty entry deletes the whole table.** An entry with no cells is not an error; it matches every row of its table.
 - **Foreign columns are not checked.** A cell whose column is not part of the table fails in PostgreSQL, not in the package.
-- **All entries go into one statement.** Each table gets a single `DELETE` holding every supplied entry, including the entries of every grouping of that table. Very large batches produce very large SQL text.
+- **All entries of a run go into one statement.** Each run of adjacent groupings of a table gets a single `DELETE` holding every entry of those groupings. Very large batches produce very large SQL text.
 - **Only supplied tables are exposed.** Tables of the wrapped dataset that have no grouping are not exposed by the result.
 
 ## Related packages

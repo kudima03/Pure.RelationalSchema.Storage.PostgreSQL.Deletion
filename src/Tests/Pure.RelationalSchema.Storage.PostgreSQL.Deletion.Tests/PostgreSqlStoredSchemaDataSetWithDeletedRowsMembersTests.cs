@@ -62,9 +62,8 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRowsMembersTests
 
         Assert.Equal(schema.Keys.Reverse(), dataSet.Keys);
         Assert.Equal(dataSet.Count, dataSet.Values.Count());
-        Assert.All(
-            dataSet.Values.Zip(dataSet.Select(x => x.Value)),
-            pair => Assert.Same(pair.First, pair.Second)
+        Assert.All(dataSet.Values.Zip(dataSet.Select(x => x.Value)), pair =>
+            Assert.Same(pair.First, pair.Second)
         );
     }
 
@@ -89,21 +88,24 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRowsMembersTests
     }
 
     [Fact]
-    public void CountEqualsNumberOfDistinctSuppliedTables()
+    public void CountEqualsNumberOfRunsOfAdjacentGroupingsOfOneTable()
     {
         IPostgreSqlStoredSchemaDataSet schema = Schema();
 
         IPostgreSqlStoredSchemaDataSet dataSet =
             new PostgreSqlStoredSchemaDataSetWithDeletedRows(
                 schema,
-                new TablesAndTheirRandomRows([.. schema.Keys, .. schema.Keys])
+                new TablesAndTheirRandomRows([
+                    .. schema.Keys.SelectMany(x => new[] { x, x }),
+                    .. schema.Keys,
+                ])
             );
 
-        Assert.Equal(schema.Count, dataSet.Count);
+        Assert.Equal(schema.Count * 2, dataSet.Count);
     }
 
     [Fact]
-    public void GroupingsOfOneTableKeepPositionOfFirstOne()
+    public void GroupingsOfOneTableSeparatedByOtherTableStaySeparate()
     {
         IPostgreSqlStoredSchemaDataSet schema = Schema();
         ITable first = schema.Keys.First();
@@ -112,10 +114,12 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRowsMembersTests
         IPostgreSqlStoredSchemaDataSet dataSet =
             new PostgreSqlStoredSchemaDataSetWithDeletedRows(
                 schema,
-                new TablesAndTheirRandomRows([last, first, last])
+                new TablesAndTheirRandomRows([last, last, first, last])
             );
 
-        Assert.Equal([last, first], dataSet.Keys);
+        Assert.Equal([last, first, last], dataSet.Keys);
+        Assert.Equal(3, dataSet.Values.Count());
+        Assert.True(dataSet.ContainsKey(last));
     }
 
     [Fact]
@@ -387,10 +391,8 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRowsMembersTests
 
     private FakeStoredSchemaDataSet Schema()
     {
-        return new FakeStoredSchemaDataSet(
-            _fixture!.Schema,
-            _fixture.Connection,
-            table => [.. new DefaultRowsForTable(table).Take(ExistingRowsCount)]
+        return new FakeStoredSchemaDataSet(_fixture!.Schema, _fixture.Connection, table =>
+            [.. new DefaultRowsForTable(table).Take(ExistingRowsCount)]
         );
     }
 }
