@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Pure.Collections.Generic;
 using Pure.Primitives.String.Operations;
 using Pure.RelationalSchema.Abstractions.Column;
@@ -102,5 +103,31 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRows
     )
     {
         return _tablesDatasets.TryGetValue(key, out value);
+    }
+
+    public bool Equals(PostgreSqlStoredSchemaDataSetWithDeletedRows? other)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
+
+    public override string ToString()
+    {
+        throw new NotSupportedException();
+    }
+
+    [SuppressMessage(
+        "CodeQuality",
+        "IDE0051",
+        Justification = "Replaces the generated PrintMembers, which reads the members,"
+            + " the table datasets that run the DELETE among them."
+    )]
+    private bool PrintMembers(StringBuilder builder)
+    {
+        throw new NotSupportedException();
     }
 }

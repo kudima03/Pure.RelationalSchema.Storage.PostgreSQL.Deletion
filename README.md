@@ -13,6 +13,8 @@ PostgreSQL row deletion for the **Pure** relational schema ecosystem — `DELETE
 
 The synchronous members (`TableSchema`, `ElementType`, `Expression`, `Provider`, `GetEnumerator`) run the statement synchronously. Enumerating a table dataset asynchronously (`await foreach`) runs it with `ExecuteNonQueryAsync` and the enumeration's `CancellationToken` when the connection is a `DbConnection` (synchronously otherwise), on the first `MoveNextAsync`, and then enumerates the wrapped dataset asynchronously. Whichever member runs the statement first, the others do not run it again. A statement that fails or is cancelled does not count as run: the next access runs it again.
 
+`PostgreSqlStoredSchemaDataSetWithDeletedRows` and its table datasets have no value semantics: `Equals`, `GetHashCode` and `ToString` throw `NotSupportedException`, as in Pure.Primitives. None of them runs the `DELETE`, and the debugger does not show the table dataset properties that run it (`TableSchema`, `ElementType`, `Expression`, `Provider`), so logging or inspecting a dataset never deletes rows. Expanding the debugger's Results View of a table dataset enumerates it and therefore does run the `DELETE`.
+
 Rows have no primary key, so a row to delete is described by **some of its cells**: each entry of a grouping is an `IEnumerable<KeyValuePair<IColumn, ICell>>`. A whole row can be passed as `row.Cells`, but an entry may hold only the cells the caller knows, for example the key columns. Every entry becomes one group of equalities joined by `AND`, and the groups are joined by `OR`:
 
 ```sql

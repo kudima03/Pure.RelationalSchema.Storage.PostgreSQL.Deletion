@@ -1,8 +1,10 @@
 using System.Collections;
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Text;
 using Pure.Primitives.Abstractions.String;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.Abstractions.Table;
@@ -18,7 +20,9 @@ namespace Pure.RelationalSchema.Storage.PostgreSQL.Deletion;
 /// <see cref="DbCommand.ExecuteNonQueryAsync(CancellationToken)"/> when the connection
 /// is a <see cref="DbConnection"/> (synchronously otherwise). Only a statement that
 /// succeeded counts as run: one that failed or was cancelled runs again on the next
-/// access.
+/// access. <see cref="Equals(PostgreSqlStoredTableDataSetWithDeletedRows?)"/>,
+/// <see cref="GetHashCode"/> and <see cref="ToString"/> throw
+/// <see cref="NotSupportedException"/> without running it.
 /// </summary>
 [SuppressMessage(
     "Design",
@@ -53,12 +57,16 @@ internal sealed record PostgreSqlStoredTableDataSetWithDeletedRows : IStoredTabl
         _rows = rows;
     }
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public ITable TableSchema => Deleted().TableSchema;
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Type ElementType => Deleted().ElementType;
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Expression Expression => Deleted().Expression;
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public IQueryProvider Provider => Deleted().Provider;
 
     public IEnumerator<IRow> GetEnumerator()
@@ -80,6 +88,32 @@ internal sealed record PostgreSqlStoredTableDataSetWithDeletedRows : IStoredTabl
         {
             yield return row;
         }
+    }
+
+    public bool Equals(PostgreSqlStoredTableDataSetWithDeletedRows? other)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
+
+    public override string ToString()
+    {
+        throw new NotSupportedException();
+    }
+
+    [SuppressMessage(
+        "CodeQuality",
+        "IDE0051",
+        Justification = "Replaces the generated PrintMembers, which reads the properties"
+            + " and so would run the DELETE."
+    )]
+    private bool PrintMembers(StringBuilder builder)
+    {
+        throw new NotSupportedException();
     }
 
     private IStoredTableDataSet Deleted()
