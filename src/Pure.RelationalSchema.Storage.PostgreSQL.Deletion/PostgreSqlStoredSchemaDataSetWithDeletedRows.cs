@@ -29,15 +29,24 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRows
                 IStoredTableDataSet
             >(
                 [
-                    .. rows.Select(group => new KeyValuePair<ITable, IStoredTableDataSet>(
-                        group.Key,
+                    .. new Lookup<
+                        IGrouping<ITable, IEnumerable<KeyValuePair<IColumn, ICell>>>,
+                        ITable,
+                        IGrouping<ITable, IEnumerable<KeyValuePair<IColumn, ICell>>>
+                    >(
+                        rows,
+                        group => group.Key,
+                        group => group,
+                        table => new TableHash(table)
+                    ).Select(groups => new KeyValuePair<ITable, IStoredTableDataSet>(
+                        groups.Key,
                         new PostgreSqlStoredTableDataSetWithDeletedRows(
-                            dataset[group.Key],
+                            dataset[groups.Key],
                             dataset.Connection,
                             new TrimmedHash(
                                 new HexString(new SchemaHash(dataset.Schema))
                             ),
-                            group
+                            groups.SelectMany(group => group)
                         )
                     )),
                 ],

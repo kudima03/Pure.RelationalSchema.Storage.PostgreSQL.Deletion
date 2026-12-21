@@ -69,6 +69,56 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRowsMembersTests
     }
 
     [Fact]
+    public void GroupingsOfOneTableBecomeOneEntry()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable table = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                schema,
+                new TablesAndTheirRandomRows([table, table])
+            );
+
+        Assert.Same(table, Assert.Single(dataSet).Key);
+        Assert.Equal([table], dataSet.Keys);
+        _ = Assert.Single(dataSet.Values);
+        Assert.True(dataSet.ContainsKey(table));
+        Assert.True(dataSet.TryGetValue(table, out IStoredTableDataSet? value));
+        Assert.Same(dataSet[table], value);
+    }
+
+    [Fact]
+    public void CountEqualsNumberOfDistinctSuppliedTables()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                schema,
+                new TablesAndTheirRandomRows([.. schema.Keys, .. schema.Keys])
+            );
+
+        Assert.Equal(schema.Count, dataSet.Count);
+    }
+
+    [Fact]
+    public void GroupingsOfOneTableKeepPositionOfFirstOne()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.First();
+        ITable last = schema.Keys.Last();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                schema,
+                new TablesAndTheirRandomRows([last, first, last])
+            );
+
+        Assert.Equal([last, first], dataSet.Keys);
+    }
+
+    [Fact]
     public void TryGetValueFindsSuppliedTable()
     {
         IPostgreSqlStoredSchemaDataSet schema = Schema();

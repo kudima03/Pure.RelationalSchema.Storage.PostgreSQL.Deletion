@@ -357,6 +357,113 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRowsTests
     }
 
     [Fact]
+    public void DeletesRowsOfEveryGroupingOfOneTable()
+    {
+        ITable table = _fixture!.Schema.Tables.First();
+        IRow[] rows = [.. new RandomRowsForTable(table)];
+        _fixture.Seed(table, rows);
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                Stored(),
+                [
+                    new CellsGrouping(table, Cells(rows.Take(40))),
+                    new CellsGrouping(table, Cells(rows.Skip(40).Take(30))),
+                ]
+            )
+        );
+
+        Assert.Equal(StoredRowsCount - 70, _fixture.RowCount(table));
+    }
+
+    [Fact]
+    public void DeletesRowsOfGroupingsOfOneTableSeparatedByOtherTable()
+    {
+        ITable table = _fixture!.Schema.Tables.First();
+        ITable other = _fixture.Schema.Tables.ElementAt(1);
+        IRow[] rows = [.. new RandomRowsForTable(table)];
+        IRow[] otherRows = [.. new RandomRowsForTable(other)];
+        _fixture.Seed(table, rows);
+        _fixture.Seed(other, otherRows);
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                Stored(),
+                [
+                    new CellsGrouping(table, Cells(rows.Take(10))),
+                    new CellsGrouping(other, Cells(otherRows.Take(20))),
+                    new CellsGrouping(table, Cells(rows.Skip(10).Take(30))),
+                ]
+            )
+        );
+
+        Assert.Equal(StoredRowsCount - 40, _fixture.RowCount(table));
+        Assert.Equal(StoredRowsCount - 20, _fixture.RowCount(other));
+    }
+
+    [Fact]
+    public void DeletesRowsOfGroupingOfOneTableAfterEmptyGrouping()
+    {
+        ITable table = _fixture!.Schema.Tables.First();
+        IRow[] rows = [.. new RandomRowsForTable(table)];
+        _fixture.Seed(table, rows);
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                Stored(),
+                [
+                    new CellsGrouping(table, []),
+                    new CellsGrouping(table, Cells(rows.Take(40))),
+                ]
+            )
+        );
+
+        Assert.Equal(StoredRowsCount - 40, _fixture.RowCount(table));
+    }
+
+    [Fact]
+    public void DeletesEveryRowWhenLaterGroupingOfOneTableHasRowWithoutCells()
+    {
+        ITable table = _fixture!.Schema.Tables.ElementAt(1);
+        _fixture.Seed(table, NamedRows(table));
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                Stored(),
+                [
+                    new CellsGrouping(table, [[Cell(Text(table), "absent")]]),
+                    new CellsGrouping(table, [[]]),
+                ]
+            )
+        );
+
+        Assert.Equal(0, _fixture.RowCount(table));
+    }
+
+    [Fact]
+    public void DeletesGroupingsOfOneTableOnlyOnce()
+    {
+        ITable table = _fixture!.Schema.Tables.First();
+        IRow[] rows = [.. new RandomRowsForTable(table)];
+        _fixture.Seed(table, rows);
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                Stored(),
+                [
+                    new CellsGrouping(table, Cells(rows.Take(50))),
+                    new CellsGrouping(table, Cells(rows.Skip(50))),
+                ]
+            );
+
+        Touch(dataSet);
+        _fixture.Seed(table, rows);
+        Touch(dataSet);
+        _ = dataSet[table].AsEnumerable().Count();
+
+        Assert.Equal(StoredRowsCount, _fixture.RowCount(table));
+    }
+
+    [Fact]
     public void DeletesNothingFromTablesOutsideOfGroupings()
     {
         ITable included = _fixture!.Schema.Tables.First();
