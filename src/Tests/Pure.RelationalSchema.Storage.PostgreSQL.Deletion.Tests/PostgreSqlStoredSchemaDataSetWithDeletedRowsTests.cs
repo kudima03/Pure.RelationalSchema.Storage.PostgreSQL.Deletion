@@ -441,6 +441,33 @@ public sealed record PostgreSqlStoredSchemaDataSetWithDeletedRowsTests
     }
 
     [Fact]
+    public void IndexerRunsEveryRunOfTableInGivenOrder()
+    {
+        ITable table = _fixture!.Schema.Tables.First();
+        ITable other = _fixture.Schema.Tables.ElementAt(1);
+        IRow[] rows = [.. new RandomRowsForTable(table)];
+        _fixture.Seed(table, rows);
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithDeletedRows(
+                Stored(),
+                [
+                    new CellsGrouping(table, Cells(rows.Take(10))),
+                    new CellsGrouping(other, []),
+                    new CellsGrouping(table, Cells(rows.Skip(10).Take(20))),
+                    new CellsGrouping(other, []),
+                    new CellsGrouping(table, [[Cell(Text(other), "absent")]]),
+                ]
+            );
+
+        PostgresException exception = Assert.Throws<PostgresException>(() =>
+            dataSet[table].TableSchema
+        );
+
+        Assert.Equal("42703", exception.SqlState);
+        Assert.Equal(StoredRowsCount - 30, _fixture.RowCount(table));
+    }
+
+    [Fact]
     public void DeletesGroupingsOfOneTableOnlyOnce()
     {
         ITable table = _fixture!.Schema.Tables.First();
